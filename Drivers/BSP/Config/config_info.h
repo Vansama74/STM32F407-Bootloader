@@ -12,6 +12,12 @@
 #define ADDR_RECOVERY_APP  0x08008000
 #define ADDR_MAIN_APP      0x08040000
 
+// 主应用区上限（字节）：Recovery 升级契约 Sector 6~10 = 5 × 128KB = 640KB
+// （与 Recovery cmd.h FIRMWARE_MAXLEN*4 对齐，Sector 11 留给 LDI 配置日志）。
+// 条件 D 对 app_info.size 超过该上限的记录不再整片读 CRC——越界读越过 1MB
+// Flash 末端会触发总线错误。
+#define APP_MAX_SIZE_BYTES (640U * 1024U)
+
 #define CONFIG_MAGIC       0x0d000721
 
 // 网络配置

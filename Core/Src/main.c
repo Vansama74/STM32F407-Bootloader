@@ -134,6 +134,10 @@ int main(void)
         Edit_Config_Info(&config_info);
 
     } else if (Is_Config_Empty(pConfig)) { // 条件C: 出厂烧录状态
+        /* 配置重建标志（RTC DR13，与主固件 CFG_REBUILT_MAGIC 对齐）：
+         * 主固件启动时若发现该标志且 Sector11/W25 记录有效，用现场网络覆盖
+         * 本次重建的 .200/24/.1 默认值，避免“配置写入中途掉电 → 设备落到默认网段”。 */
+        HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR13, 0x43464702U); /* 2=空扇区重建 */
         Init_Config_Info(&config_info);
 
         if (Is_App_Exist(ADDR_MAIN_APP))
@@ -158,9 +162,17 @@ int main(void)
                     jump_target = ADDR_MAIN_APP; // debug模式下只需要校验是否有栈指针
 #else
                 // 校验Main App实体
-                uint32_t app_word_len = (pConfig->app_info.size + 3) / 4;
-                uint32_t calc_app_crc = HAL_CRC_Calculate(&hcrc, (uint32_t *)ADDR_MAIN_APP, app_word_len);
-                if (calc_app_crc == pConfig->app_info.crc32 && Is_App_Exist(ADDR_MAIN_APP)) {
+                /* 上限防护：app_info.size 超过升级契约上限（APP_MAX_SIZE_BYTES，
+                 * Sector 6~10）时不再整片读 CRC——越界读越过 1MB Flash 末端触发
+                 * 总线错误（HardFault→IWDG→崩溃计数兜底），直接判 App 损坏进 Recovery。
+                 * size==0 的出厂哨兵（crc32=0xFFFFFFFF）不受影响：CRC(0 词)恒等于
+                 * 复位值 0xFFFFFFFF 与哨兵匹配，随后由 Is_App_Exist 判定。 */
+                bool size_ok            = (pConfig->app_info.size <= APP_MAX_SIZE_BYTES);
+                uint32_t app_word_len   = (pConfig->app_info.size + 3) / 4;
+                uint32_t calc_app_crc   = 0;
+                if (size_ok)
+                    calc_app_crc = HAL_CRC_Calculate(&hcrc, (uint32_t *)ADDR_MAIN_APP, app_word_len);
+                if (size_ok && calc_app_crc == pConfig->app_info.crc32 && Is_App_Exist(ADDR_MAIN_APP)) {
                     jump_target = ADDR_MAIN_APP; // 非debug模式下需要同时校验app实体和栈指针
 #endif
 
@@ -182,6 +194,8 @@ int main(void)
             // 0 长度 CRC 恒匹配，仍能正确跳主固件，勿改该哨兵值语义。
             // 注意区分：config_crc 错 → 重建；config_crc 对但 app CRC 不匹配
             // （App 损坏）→ 仍跳 Recovery 由升级流程修复，勿改。
+            /* 配置重建标志（RTC DR13）：主固件据此从 Sector11/W25 恢复现场网络 */
+            HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR13, 0x43464701U); /* 1=半写/CRC 错 */
             Init_Config_Info(&config_info);
 
             if (Is_App_Exist(ADDR_MAIN_APP))
