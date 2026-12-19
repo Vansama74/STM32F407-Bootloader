@@ -1,4 +1,4 @@
-#include "config_info.h"
+﻿#include "config_info.h"
 #include "crc.h"
 #include "stm32f4xx_hal_flash_ex.h"
 #include <string.h>
@@ -44,9 +44,9 @@ void Init_Config_Info(SysInfo_t *info)
     // 方案 B（2026-08-21）：port=TCP 业务口（0x2538=9528 现状不变），
     // udp_port=CQ UDP 业务口（20103）。
     NetConfig_t net_info = {
-        .ip   = {192, 168, 114, 200},
+        .ip   = {192, 168, 1, 5},   /* 现场分支：重庆常规费显网段 */
         .mask = {255, 255, 255, 0},
-        .gw   = {192, 168, 114, 1},
+        .gw   = {192, 168, 1, 1},
         .port = 0x2538,
         .udp_port = 20103,
     };
